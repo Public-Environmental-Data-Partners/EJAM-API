@@ -202,7 +202,7 @@ known_problems_footer <- function(method) {
     default_footer <- paste(as.character(default_footer), collapse = "\n")
     shown_url <- sub("^https://", "", known_problems_url)
     sentence <- paste0("Some results from this archived version (v", as.character(ejam_version),
-                       ") are known to be wrong for certain polygons, cities and buffered areas.")
+                       ") are known to be wrong for certain polygons, cities, ZIP codes and buffered areas.")
     note <- paste0(
       '\n<div class="report-known-problems-note" style="background-color: #edeff0; color: black; ',
       'width: 100%; padding: 10px 20px; text-align: left; margin: 10px 0;">',

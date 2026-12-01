@@ -36,7 +36,7 @@ r <- plumber::pr_set_api_spec(r, function(spec) {
       description,
       separator,
       "Some results from this archived version (v", as.character(utils::packageVersion("EJAM")),
-      ") are known to be wrong for certain polygons, cities and buffered areas. ",
+      ") are known to be wrong for certain polygons, cities, ZIP codes and buffered areas. ",
       "See <https://docs-archive.ejanalysis.com/articles/known-problems.html>."
     )
   }
