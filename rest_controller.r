@@ -96,22 +96,28 @@ fipper <- function(area, scale = "blockgroup") {
     }
   )
 
-  # No scale (the /data default): analyze each FIPS area as given, one row per
-  # area, as /report does. Without this, scale = NULL reached `if (fips_type ==
-  # scale)` and R stopped with "argument is of length zero" (EJAM#764).
+  # Determine the type of each provided FIPS code.
+  fips_types <- fipstype(fips_area)
+  fips_type <- fips_types[1]
+
+  # No scale (the /data default): do not guess one. Block group FIPS are
+  # analyzed as given, one row each. Any other FIPS needs scale, and gets a
+  # clear message. Before this, scale = NULL reached `if (fips_type == scale)`
+  # and R stopped with "argument is of length zero" (EJAM#764).
   if (is.null(scale) || length(scale) == 0 || is.na(scale[1]) || !nzchar(trimws(scale[1]))) {
-    return(fips_area)
+    if (length(fips_types) > 0 && isTRUE(all(fips_types == "blockgroup"))) {
+      return(fips_area)
+    }
+    stop('scale must be specified unless every FIPS code is a block group FIPS. Use "blockgroup" for one row per block group in the area, or "county" for one row per county.')
   }
   scale <- tolower(trimws(as.character(scale[1])))
-  if (!(scale %in% c("blockgroup", "county"))) {
-    stop('scale must be "blockgroup" or "county", or left out to analyze each FIPS area as given.')
-  }
 
-  # Determine the type of the provided FIPS code.
-  fips_type <- fipstype(fips_area)[1]
-
+  # A scale that names the FIPS code's own type returns the area as given.
   if (isTRUE(fips_type == scale)) {
     return(fips_area)
+  }
+  if (!(scale %in% c("blockgroup", "county"))) {
+    stop('scale must be "blockgroup" or "county".')
   }
 
   # Convert the FIPS code to the desired scale.
@@ -501,7 +507,7 @@ function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, sit
 #* @param buffer The buffer radius in miles
 #* @param radius Synonym for buffer.
 #* @param geometries A boolean to indicate whether to include geometries in the output
-#* @param scale Optional, used only with fips. Leave out to get one row per FIPS area as given. "county" returns one row per county in a state FIPS; "blockgroup" returns one row per block group in the area (can be very many rows).
+#* @param scale Used only with fips. Required unless every FIPS code is a block group FIPS (those return one row each); otherwise leaving it out is a 400 error. "blockgroup" returns one row per block group in the area (can be very many rows). "county" returns one row per county in a state FIPS, or one row for a county FIPS.
 #* @post /data
 function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, geometries = FALSE, scale = NULL, res, zip = NULL, zipcode = NULL) {
   if (!is.null(radius)) {buffer <- radius}  # radius is a synonym (alias) for buffer

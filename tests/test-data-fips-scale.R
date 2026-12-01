@@ -33,13 +33,26 @@ api$ejamit <- function(fips = NULL, radius, ...) {
   list(results_bysite = data.frame(ejam_uniq_id = fips))
 }
 
-test_that("fips without scale analyzes the area as given (was: 'argument is of length zero')", {
+test_that("block group fips without scale is analyzed as given", {
   res <- new_response()
-  out <- post_data(fips = "10001", res = res)
+  bgs <- c("100010401001", "100010401002")
+  out <- post_data(fips = bgs, res = res)
   expect_identical(res$status, 200L)
-  expect_identical(api$analyzed, "10001")
+  expect_identical(api$analyzed, bgs)
+  for (blank in list(NULL, "", " ", NA)) {
+    expect_identical(api$fipper(bgs, blank), bgs)
+  }
+})
+
+test_that("other fips without scale is a clear 400 (was: 'argument is of length zero')", {
+  for (fips in list("10001", "10", c("100010401001", "10001"))) {
+    res <- new_response()
+    out <- post_data(fips = fips, res = res)
+    expect_identical(res$status, 400)
+    expect_match(unlist(out$error), "scale must be specified")
+  }
   for (blank in list(NULL, "", NA)) {
-    expect_identical(api$fipper("10001", blank), "10001")
+    expect_error(api$fipper("10001", blank), "scale must be specified")
   }
 })
 
@@ -50,6 +63,11 @@ test_that("scale county and blockgroup still expand the area", {
   expect_identical(api$analyzed, "10001")
   post_data(fips = "10001", scale = "blockgroup", res = new_response())
   expect_identical(api$analyzed, c("100010401001", "100010401002"))
+})
+
+test_that("a scale naming the FIPS code's own type returns it as given, as before", {
+  post_data(fips = "10", scale = "state", res = new_response())
+  expect_identical(api$analyzed, "10")
 })
 
 test_that("an unknown scale is a clear 400", {

@@ -103,7 +103,7 @@ The `data` endpoint returns a JSON object of EJAM output for a given point, area
 - `buffer` - radius, in miles, around the center of a point or out from the edge of a polygon to extend the search. Default = 0
 - `zip` (or `zipcode`) - ZIP/ZCTA codes, as a comma-separated string or array; same normalization and location exclusivity as `/report`. With `geometries=true`, returned boundaries match the ZIPs actually analyzed, in result order.
 - `fips` - A FIPS code for a specific US Census geography (e.g. 10001, Kent County, Delaware), never a ZIP code
-- `scale` - For FIPS requests, the unit of at which to return results (county or blockgroup)
+- `scale` - For FIPS requests, the unit at which to return results: `blockgroup` (one row per block group in the area, which can be very many rows) or `county` (one row per county in a state, or one row for a county FIPS). Required unless every FIPS code is a block group FIPS: the API does not guess a scale, so any other FIPS without `scale` returns a 400 error saying `scale` must be specified.
 - `geometries` - A boolean to indicate whether to return a geometry field for each analyzed unit. Default = FALSE
 
 ZIP data rows include a normalized `zipcode` column identifying the ZIP actually analyzed, including when some requested postal ZIPs have no ZCTA.
@@ -121,10 +121,14 @@ data = {"buffer":0,"shape":json.dumps(houston_zips)} # Using a previously loaded
 data = {"buffer": 1, "shape": json.dumps(simple_shape), "geometries": True} # Using a previously loaded simple GeoJSON feature, and returning its geometry
 data = {"buffer": 4, "sites": [{"lat":33, "lon":-112}]} # A single set of coordinates
 data = {"buffer": 4, "sites": [{"lat":33, "lon":-112}, {"lat":34, "lon":-114}]} # Two or more sets of coordinates
-data = {"buffer": 0, "fips": ["482012301001","482012302002", "482012302003"], "scale":"blockgroup"} # Four blockgroups
+data = {"buffer": 0, "fips": ["482012301001","482012302002", "482012302003"]} # Three blockgroups; blockgroup FIPS need no scale
+data = {"buffer": 0, "fips": ["482012301001","482012302002", "482012302003"], "scale":"blockgroup"} # The same, with scale given
+data = {"buffer": 0, "fips": "10001", "scale": "county"} # One county, as one row
+data = {"buffer": 0, "fips": "10001", "scale": "blockgroup"} # One county, returning results at the blockgroup level
 data = {"buffer": 0, "fips": "DE", "scale": "blockgroup"} # One state, returning results at the blockgroup level
 data = {"buffer": 0, "fips": "DE", "scale": "county"} # One state with county level results
 data = {"buffer": 0, "fips": ["DE", "RI"], "scale": "county"} # Two states, county level results
+# Not valid: {"buffer": 0, "fips": "10001"} -- a FIPS that is not a blockgroup needs scale (400 error)
 
 # Execute data query
 import requests
