@@ -48,22 +48,32 @@ warmup_reports <- function() {
     invisible(ok)
   }
 
+  # ejam2report() returns a bare NA, without an error, when it cannot build a
+  # report. That must not be logged as "done" (same test as report_response()).
+  need_report <- function(out) {
+    if (is.null(out) || length(out) == 0 || (length(out) == 1 && is.logical(out))) {
+      stop("the report function returned no content")
+    }
+    out
+  }
+
   step("point report, PDF", {
     out <- EJAM::ejam2report(
       EJAM::ejamit(sitepoints = data.frame(lat = 38.9, lon = -77.03), radius = 3),
       sitenumber = 1, return_html = FALSE, launch_browser = FALSE,
       site_method = "latlon", shp = NULL, fileextension = "pdf"
     )
+    need_report(out)
     if (is.character(out) && length(out) == 1 && file.exists(out)) unlink(out)
   })
 
   step("county report, HTML", {
     # Kent County, Delaware: small and quick. shp = NULL, as GET /report passes for FIPS.
-    EJAM::ejam2report(
+    need_report(EJAM::ejam2report(
       EJAM::ejamit(fips = "10001", radius = 0),
       sitenumber = 1, return_html = TRUE, launch_browser = FALSE,
       site_method = "FIPS", shp = NULL, fileextension = "html"
-    )
+    ))
   })
 
   invisible(gc())
