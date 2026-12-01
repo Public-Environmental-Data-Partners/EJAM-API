@@ -16,7 +16,7 @@ A friendlier base URL is also available now and proxies the **same** API through
 https://api.ejanalysis.com (and the alias `https://ejamapi.ejanalysis.com`)
 
 All of the example URLs below work with either base. For example, https://api.ejanalysis.com/report?fips=10001 is equivalent to using the Cloud Run URL.
-The [EJAM R package](https://ejanalysis.org/ejamdocs) reads its API base from one place, the `ejam_api_url` field in its `DESCRIPTION` file, so it can point at either base; see [url_package](https://public-environmental-data-partners.github.io/EJAM/reference/url_package.html) and [url_ejamapi](https://public-environmental-data-partners.github.io/EJAM/reference/url_ejamapi.html) in EJAM.
+The [EJAM R package](https://ejamdocs.ejanalysis.com) reads its API base from one place, the `ejam_api_url` field in its `DESCRIPTION` file, so it can point at either base; see [url_package](https://public-environmental-data-partners.github.io/EJAM/reference/url_package.html) and [url_ejamapi](https://public-environmental-data-partners.github.io/EJAM/reference/url_ejamapi.html) in EJAM.
 
 Visiting a base URL with no path (e.g. https://api.ejanalysis.com/) redirects to this repo's interactive API documentation page (`/__docs__/`).
 
@@ -198,7 +198,7 @@ where `<asset_name>` is the name of the asset file.
 For example, to retrieve a specific asset, you would make a GET request to `/assets/example_asset.pdf`.
 
 # Set-up
-1. Work locally with EJAM by installing R/RStudio. Follow the [installation instructions](https://public-environmental-data-partners.github.io/EJAM/articles/installing.html) in the [EJAM documentation](https://ejanalysis.org/ejamdocs).
+1. Work locally with EJAM by installing R/RStudio. Follow the [installation instructions](https://public-environmental-data-partners.github.io/EJAM/articles/installing.html) in the [EJAM documentation](https://ejamdocs.ejanalysis.com).
 2. Test changes to the API (i.e. modify `rest_controller.r`)
 3. Re-build and tag the Docker image (the EJAM version is controlled by the `EJAM_VERSION` build arg — see below)
 4. Push to Docker Hub and/or Google Artifact Registry
