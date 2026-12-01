@@ -26,8 +26,10 @@ new_response <- function() {
 # with two block groups.
 api$name2fips <- function(x) {warning("not a name"); x}
 api$fipstype <- function(x) unname(c(`2` = "state", `5` = "county", `7` = "city", `11` = "tract", `12` = "blockgroup")[as.character(nchar(x))])
-api$fips_counties_from_statefips <- function(x) c("10001", "10003", "10005")
-api$fips_bgs_in_fips <- function(x) c("100010401001", "100010401002")
+api$fips_counties_from_statefips <- function(x) if (identical(x, "10")) c("10001", "10003", "10005") else NA
+api$fips_bgs_in_fips <- function(x) {
+  unique(c(x[nchar(x) == 12], if (any(x %in% c("10", "10001"))) c("100010401001", "100010401002")))
+}
 api$ejamit <- function(fips = NULL, radius, ...) {
   api$analyzed <- fips
   list(results_bysite = data.frame(ejam_uniq_id = fips))
@@ -63,6 +65,35 @@ test_that("scale county and blockgroup still expand the area", {
   expect_identical(api$analyzed, "10001")
   post_data(fips = "10001", scale = "blockgroup", res = new_response())
   expect_identical(api$analyzed, c("100010401001", "100010401002"))
+})
+
+test_that("an explicit scale is honored for a mixed list, in any order", {
+  bg <- "100010401002"
+  post_data(fips = c(bg, "10001"), scale = "blockgroup", res = new_response())
+  first <- api$analyzed
+  post_data(fips = c("10001", bg), scale = "blockgroup", res = new_response())
+  expect_setequal(first, api$analyzed)
+  expect_setequal(first, c("100010401001", "100010401002"))
+
+  post_data(fips = c("10003", "10"), scale = "county", res = new_response())
+  first <- api$analyzed
+  post_data(fips = c("10", "10003"), scale = "county", res = new_response())
+  expect_setequal(first, api$analyzed)
+  expect_setequal(first, c("10001", "10003", "10005"))
+  expect_false(anyDuplicated(first) > 0)
+})
+
+test_that("scale county rejects FIPS smaller than a county, and an area with no result is a 400", {
+  for (fips in list("10001040100", c("10", "100010401001"))) {
+    res <- new_response()
+    out <- post_data(fips = fips, scale = "county", res = res)
+    expect_identical(res$status, 400)
+    expect_match(unlist(out$error), 'scale "county" needs state or county FIPS codes')
+  }
+  res <- new_response()
+  out <- post_data(fips = "99", scale = "county", res = res)
+  expect_identical(res$status, 400)
+  expect_match(unlist(out$error), "No county was found")
 })
 
 test_that("scale state, city and tract return each FIPS as given when every FIPS is that type", {
