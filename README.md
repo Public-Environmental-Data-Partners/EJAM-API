@@ -6,7 +6,7 @@ In February 2025, USEPA removed its EJSCREEN website from public access, includi
 Recreating that API would require extensive reverse engineering of the ArcGIS map server(s) that hosted the API functionality. Instead, our approach is to draw on [EJAM](https://github.com/Public-Environmental-Data-Partners/EJAM), the non-EPA version of an open-source R package that provides EJSCREEN's "multisite" reporting feature. EJAM was designed to produce EJSCREEN-style community reports, including single-site reports and multisite reports (summaries over multiple locations). The EJAM package itself does not currently bundle the exact API that is hosted; this repo contains files necessary to create a Docker image of EJAM and its dependencies, as well as an API model.
 
 # Model
-[The API](https://api.ejanalysis.com) exposes `report` and `data` endpoints, plus a token-based `handoff` for launching the [EJAM app](https://ejanalysis.com/ejamapp) pre-loaded with sites already specified as parameters.
+[The API](https://api.ejanalysis.com) exposes `report` and `data` endpoints, plus a token-based `handoff` for launching the [EJAM app](https://ejamapp.ejanalysis.com) pre-loaded with sites already specified as parameters.
 
 ## Base URLs
 The canonical base URL is the Cloud Run service:
