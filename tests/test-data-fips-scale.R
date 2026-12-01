@@ -25,7 +25,7 @@ new_response <- function() {
 # Stubs: "10" is a state with counties 10001/10003/10005; "10001" is a county
 # with two block groups.
 api$name2fips <- function(x) {warning("not a name"); x}
-api$fipstype <- function(x) ifelse(nchar(x) == 2, "state", ifelse(nchar(x) == 5, "county", "blockgroup"))
+api$fipstype <- function(x) unname(c(`2` = "state", `5` = "county", `7` = "city", `11` = "tract", `12` = "blockgroup")[as.character(nchar(x))])
 api$fips_counties_from_statefips <- function(x) c("10001", "10003", "10005")
 api$fips_bgs_in_fips <- function(x) c("100010401001", "100010401002")
 api$ejamit <- function(fips = NULL, radius, ...) {
@@ -65,14 +65,24 @@ test_that("scale county and blockgroup still expand the area", {
   expect_identical(api$analyzed, c("100010401001", "100010401002"))
 })
 
-test_that("a scale naming the FIPS code's own type returns it as given, as before", {
-  post_data(fips = "10", scale = "state", res = new_response())
-  expect_identical(api$analyzed, "10")
+test_that("scale state, city and tract return each FIPS as given when every FIPS is that type", {
+  post_data(fips = c("10", "44"), scale = "state", res = new_response())
+  expect_identical(api$analyzed, c("10", "44"))
+  post_data(fips = "10001040100", scale = "Tract", res = new_response())
+  expect_identical(api$analyzed, "10001040100")
+  post_data(fips = "4835000", scale = "city", res = new_response())
+  expect_identical(api$analyzed, "4835000")
+  for (bad in list(list("10001", "tract"), list("10001", "state"), list(c("10", "10001"), "state"))) {
+    res <- new_response()
+    out <- post_data(fips = bad[[1]], scale = bad[[2]], res = res)
+    expect_identical(res$status, 400)
+    expect_match(unlist(out$error), "every FIPS code must be a")
+  }
 })
 
 test_that("an unknown scale is a clear 400", {
   res <- new_response()
-  out <- post_data(fips = "10001", scale = "tract", res = res)
+  out <- post_data(fips = "10001", scale = "zipcode", res = res)
   expect_identical(res$status, 400)
-  expect_match(unlist(out$error), 'scale must be "blockgroup" or "county"')
+  expect_match(unlist(out$error), 'scale must be "blockgroup", "county", "tract", "city", or "state"')
 })

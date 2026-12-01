@@ -103,7 +103,7 @@ The `data` endpoint returns a JSON object of EJAM output for a given point, area
 - `buffer` - radius, in miles, around the center of a point or out from the edge of a polygon to extend the search. Default = 0
 - `zip` (or `zipcode`) - ZIP/ZCTA codes, as a comma-separated string or array; same normalization and location exclusivity as `/report`. With `geometries=true`, returned boundaries match the ZIPs actually analyzed, in result order.
 - `fips` - A FIPS code for a specific US Census geography (e.g. 10001, Kent County, Delaware), never a ZIP code
-- `scale` - For FIPS requests, the unit at which to return results: `blockgroup` (one row per block group in the area, which can be very many rows) or `county` (one row per county in a state, or one row for a county FIPS). Required unless every FIPS code is a block group FIPS: the API does not guess a scale, so any other FIPS without `scale` returns a 400 error saying `scale` must be specified.
+- `scale` - For FIPS requests, the unit at which to return results: `blockgroup` (one row per block group in the area, which can be very many rows) or `county` (one row per county in a state, or one row for a county FIPS). `state`, `city` (a Census place) and `tract` return one row for each FIPS code as given, and every FIPS code must be of that type; they do not split or combine areas. Required unless every FIPS code is a block group FIPS: the API does not guess a scale, so any other FIPS without `scale` returns a 400 error saying `scale` must be specified.
 - `geometries` - A boolean to indicate whether to return a geometry field for each analyzed unit. Default = FALSE
 
 ZIP data rows include a normalized `zipcode` column identifying the ZIP actually analyzed, including when some requested postal ZIPs have no ZCTA.
@@ -128,6 +128,9 @@ data = {"buffer": 0, "fips": "10001", "scale": "blockgroup"} # One county, retur
 data = {"buffer": 0, "fips": "DE", "scale": "blockgroup"} # One state, returning results at the blockgroup level
 data = {"buffer": 0, "fips": "DE", "scale": "county"} # One state with county level results
 data = {"buffer": 0, "fips": ["DE", "RI"], "scale": "county"} # Two states, county level results
+data = {"buffer": 0, "fips": ["DE", "RI"], "scale": "state"} # Two states, one row each
+data = {"buffer": 0, "fips": "48201230100", "scale": "tract"} # One tract, as one row
+data = {"buffer": 0, "fips": "4835000", "scale": "city"} # One city (Census place), as one row
 # Not valid: {"buffer": 0, "fips": "10001"} -- a FIPS that is not a blockgroup needs scale (400 error)
 
 # Execute data query
