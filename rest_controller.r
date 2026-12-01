@@ -184,7 +184,9 @@ normalize_sitenumber <- function(sitenumber, default) {
 #   - on screen (HTML report): a line under the footer, with a link;
 #   - in print (PDF report): two more lines in the running footer at the bottom
 #     left of every page, under the usual "Report created on ..." line. A margin
-#     box cannot hold a link, so the address is printed as text. The on-screen
+#     box cannot hold a link, so the address is printed as text. It is printed
+#     in full, with https:// and no full stop after it, so that PDF viewers
+#     that turn web addresses into links are more likely to do so. The on-screen
 #     line is hidden in print, where it would land alone on an extra page.
 # The value is wrapped in list() on purpose: ejam2report() in EJAM v3 builds its
 # parameter list with c(), which strips the "html" class from a bare
@@ -220,7 +222,7 @@ known_problems_footer <- function(method) {
         '\n<style>\n@media print {\n  .report-known-problems-note { display: none !important; }\n',
         '  @page {\n    @bottom-left {\n',
         '      content: ', usual, ' "\\A" ', encodeString(sentence, quote = '"'),
-        ' "\\A" ', encodeString(paste0("See ", shown_url, "."), quote = '"'), ';\n',
+        ' "\\A" ', encodeString(paste0("See ", known_problems_url), quote = '"'), ';\n',
         '      white-space: pre;\n    }\n  }\n}\n</style>'
       )
     }
