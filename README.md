@@ -3,7 +3,7 @@
 # EJAM-API
 In February 2025, USEPA removed its EJSCREEN website from public access, including an API for querying EJSCREEN indices/indicators and Census data. One of the main features of the API was geographically-based inquiries. It could be used to, for instance, return EJSCREEN and Census metrics weighted based on the Census Blocks within a 3 mile buffer around a selected point. The API facilitated the creation of [community reports](https://www.sf.gov/sites/default/files/2024-03/EJScreen%20Community%20Report.pdf) based on those kinds of queries.
 
-Recreating that API would require extensive reverse engineering of the ArcGIS map server(s) that hosted the API functionality. Instead, our approach is to draw on [EJAM](https://github.com/ejanalysis/EJAM), the non-EPA version of an open-source R package that provides EJSCREEN's "multisite" reporting feature. EJAM was designed to produce EJSCREEN-style community reports, including single-site reports and multisite reports (summaries over multiple locations). The EJAM package itself does not currently bundle the exact API that is hosted; this repo contains files necessary to create a Docker image of EJAM and its dependencies, as well as an API model.
+Recreating that API would require extensive reverse engineering of the ArcGIS map server(s) that hosted the API functionality. Instead, our approach is to draw on [EJAM](https://github.com/Public-Environmental-Data-Partners/EJAM), the non-EPA version of an open-source R package that provides EJSCREEN's "multisite" reporting feature. EJAM was designed to produce EJSCREEN-style community reports, including single-site reports and multisite reports (summaries over multiple locations). The EJAM package itself does not currently bundle the exact API that is hosted; this repo contains files necessary to create a Docker image of EJAM and its dependencies, as well as an API model.
 
 # Model
 [The API](https://api.ejanalysis.com) exposes `report` and `data` endpoints, plus a token-based `handoff` for launching the [EJAM app](https://ejanalysis.com/ejamapp) pre-loaded with sites already specified as parameters.
@@ -198,7 +198,7 @@ where `<asset_name>` is the name of the asset file.
 For example, to retrieve a specific asset, you would make a GET request to `/assets/example_asset.pdf`.
 
 # Set-up
-1. Work locally with EJAM by installing R/RStudio. Follow the [installation instructions](https://ejanalysis.github.io/EJAM/articles/installing.html) in the [EJAM documentation](https://ejanalysis.org/ejamdocs).
+1. Work locally with EJAM by installing R/RStudio. Follow the [installation instructions](https://public-environmental-data-partners.github.io/EJAM/articles/installing.html) in the [EJAM documentation](https://ejanalysis.org/ejamdocs).
 2. Test changes to the API (i.e. modify `rest_controller.r`)
 3. Re-build and tag the Docker image (the EJAM version is controlled by the `EJAM_VERSION` build arg — see below)
 4. Push to Docker Hub and/or Google Artifact Registry
