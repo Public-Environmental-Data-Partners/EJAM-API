@@ -12,6 +12,10 @@
 # for requests after it, and for containers woken early by /warmup (EJAM#772, #773).
 #
 # A failure here never stops the API: it is logged, and the API starts anyway.
+# Each step also has a time limit (60 s; set EJAM_WARMUP_STEP_SECONDS to change
+# it), so a step that hangs, for example on headless Chrome or a slow download,
+# is dropped and the API still starts. R can only stop a step at a point where it
+# checks for interrupts, so a call stuck inside system code may run past the limit.
 # Set EJAM_WARMUP=false to skip the warm-up.
 
 warmup_reports <- function() {
@@ -19,13 +23,22 @@ warmup_reports <- function() {
     message("EJAM warm-up: skipped (EJAM_WARMUP=", Sys.getenv("EJAM_WARMUP"), ")")
     return(invisible(NULL))
   }
+  limit <- suppressWarnings(as.numeric(Sys.getenv("EJAM_WARMUP_STEP_SECONDS", "60")))
+  if (length(limit) != 1 || !is.finite(limit) || limit <= 0) limit <- 60
+  no_limit <- function() setTimeLimit(cpu = Inf, elapsed = Inf, transient = FALSE)
   step <- function(label, expr) {
     t0 <- Sys.time()
+    on.exit(no_limit(), add = TRUE)
     ok <- tryCatch({
+      setTimeLimit(elapsed = limit, transient = FALSE)
       suppressWarnings(suppressMessages(force(expr)))
+      no_limit()
       TRUE
     }, error = function(e) {
-      message("EJAM warm-up: ", label, " FAILED (API starts anyway): ", conditionMessage(e))
+      no_limit()  # first, or the limit could fire again while this is logged
+      secs <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+      why <- if (secs >= limit) sprintf("stopped at the %g s time limit", limit) else conditionMessage(e)
+      message("EJAM warm-up: ", label, " FAILED (API starts anyway): ", why)
       FALSE
     })
     if (ok) {
