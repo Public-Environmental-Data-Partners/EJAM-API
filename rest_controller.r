@@ -232,6 +232,72 @@ normalize_sitenumber <- function(sitenumber, default) {
   n
 }
 
+# Known-problems note for the archived EJAM v3 reports.
+#
+# EJAM v3.2022.3 is kept as an archive, and some of its results are known to be
+# wrong for polygons, cities, ZIP codes and buffered areas (fixed in EJAM
+# 4.2024.1). Reports for those kinds of places get a short note with the normal
+# footer, pointing to the article that explains the problems. Reports for
+# lat/lon points are not affected by those problems and are left exactly as before.
+#
+# The note is tied to the installed EJAM version, not to a branch of this
+# repository: it appears only when EJAM is older than version 4, so the same
+# code is safe on any branch and can never add the note to a v4 report.
+#
+# Returns NULL (meaning "use ejam2report()'s default footer") or a footer made
+# of EJAM's own default footer plus the note:
+#   - on screen (HTML report): a line under the footer, with a link;
+#   - in print (PDF report): two more lines in the running footer at the bottom
+#     left of every page, under the usual "Report created on ..." line. A margin
+#     box cannot hold a link, so the address is printed as text. It is printed
+#     in full, with https:// and no full stop after it, so that PDF viewers
+#     that turn web addresses into links are more likely to do so. The on-screen
+#     line is hidden in print, where it would land alone on an extra page.
+# The value is wrapped in list() on purpose: ejam2report() in EJAM v3 builds its
+# parameter list with c(), which strips the "html" class from a bare
+# htmltools::HTML() value, and the footer would then print as escaped text.
+# Inside a list the class survives.
+# Any error here returns NULL, so a report is never lost because of the note.
+known_problems_url <- "https://docs-archive.ejanalysis.com/articles/known-problems.html"
+
+known_problems_footer <- function(method) {
+  if (identical(method, "latlon")) return(NULL)
+  tryCatch({
+    ejam_version <- utils::packageVersion("EJAM")
+    if (!(ejam_version < "4")) return(NULL)
+    default_footer <- utils::getFromNamespace("generate_report_footer", "EJAM")()
+    default_footer <- paste(as.character(default_footer), collapse = "\n")
+    shown_url <- sub("^https://", "", known_problems_url)
+    sentence <- paste0("Some results from this archived version (v", as.character(ejam_version),
+                       ") are known to be wrong for certain polygons, cities, ZIP codes and buffered areas.")
+    note <- paste0(
+      '\n<div class="report-known-problems-note" style="background-color: #edeff0; color: black; ',
+      'width: 100%; padding: 10px 20px; text-align: left; margin: 10px 0;">',
+      '<p style="margin-bottom: 0;">', escape_html(sentence), ' See ',
+      '<a href="', known_problems_url, '">', shown_url, '</a>.</p>',
+      '</div>'
+    )
+    # The default footer sets the running footer as:  content: "<text>";
+    # Reuse that exact string so the usual line is kept, and add the note under it.
+    usual <- regmatches(default_footer, regexpr('content: "([^"\\\\]|\\\\.)*";', default_footer))
+    if (length(usual) == 1) {
+      usual <- sub(";$", "", sub("^content: ", "", usual))
+      note <- paste0(
+        note,
+        '\n<style>\n@media print {\n  .report-known-problems-note { display: none !important; }\n',
+        '  @page {\n    @bottom-left {\n',
+        '      content: ', usual, ' "\\A" ', encodeString(sentence, quote = '"'),
+        ' "\\A" ', encodeString(paste0("See ", known_problems_url), quote = '"'), ';\n',
+        '      white-space: pre;\n    }\n  }\n}\n</style>'
+      )
+    }
+    list(htmltools::HTML(paste0(default_footer, note)))
+  }, error = function(e) {
+    message("known_problems_footer: note skipped after error: ", conditionMessage(e))
+    NULL
+  })
+}
+
 # Render an ejamit() result as an EJAM report and write it to the plumber
 # response as HTML or PDF. Shared by GET /report (one value per param) and
 # POST /report (JSON body; supports many/large polygons and mixed/large sets).
@@ -267,13 +333,18 @@ report_response <- function(result, method, to_map, sitenum, ext, res, cache_hea
   # request: EJAM versions that include
   # Public-Environmental-Data-Partners/EJAM#468 (merged after v3.2022.1)
   # render a real report for it, so the API must let ejam2report() handle it.
+  # NULL keeps ejam2report()'s default footer. Non-NULL only for polygon, FIPS
+  # and ZIP reports from an archived EJAM v3 -- see known_problems_footer().
+  report_footer <- known_problems_footer(method)
   if (is.null(sitenumber_label)) {
     report_output <- ejam2report(result, sitenumber = sitenum, return_html = (ext == "html"),
-      launch_browser = FALSE, site_method = method, shp = to_map, fileextension = ext)
+      launch_browser = FALSE, site_method = method, shp = to_map, fileextension = ext,
+      footer_html = report_footer)
   } else {
     report_output <- ejam2report(result, sitenumber = sitenum, sitenumber_label = sitenumber_label,
       return_html = (ext == "html"),
-      launch_browser = FALSE, site_method = method, shp = to_map, fileextension = ext)
+      launch_browser = FALSE, site_method = method, shp = to_map, fileextension = ext,
+      footer_html = report_footer)
   }
 
   # Fail-safe: never ship a no-content result as a 200. When ejam2report()

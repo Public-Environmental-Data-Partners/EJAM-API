@@ -23,6 +23,24 @@ r <- plumber::pr_set_api_spec(r, function(spec) {
     )
   }
 
+  # Archived EJAM v3 only: point to the article on known problems in its
+  # results. Same condition and address as known_problems_footer() in
+  # rest_controller.r, so this sentence never appears on a v4 deployment.
+  if (isTRUE(tryCatch(utils::packageVersion("EJAM") < "4", error = function(e) FALSE))) {
+    description <- spec$info$description
+    if (is.null(description) || length(description) != 1L || is.na(description)) {
+      description <- ""
+    }
+    separator <- if (nzchar(description)) "\n\n" else ""
+    spec$info$description <- paste0(
+      description,
+      separator,
+      "Some results from this archived version (v", as.character(utils::packageVersion("EJAM")),
+      ") are known to be wrong for certain polygons, cities, ZIP codes and buffered areas. ",
+      "See <https://docs-archive.ejanalysis.com/articles/known-problems.html>."
+    )
+  }
+
   spec
 })
 
