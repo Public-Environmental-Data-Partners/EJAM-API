@@ -61,7 +61,7 @@ RUN echo '#!/bin/bash\nexec /usr/bin/google-chrome-stable --no-sandbox --disable
 # moves while the "git clone" RUN layer below is cached, so a plain rebuild may reuse an old
 # clone of that branch; force a fresh pull of the current tip with "docker build --no-cache".
 # A CI build can supply it from a repo variable (see README "Choosing the EJAM version").
-ARG EJAM_VERSION=v4.2024.0
+ARG EJAM_VERSION=v4.2024.1
 # Record the version in the image so the running API can report which EJAM it was built with.
 ENV EJAM_VERSION=${EJAM_VERSION}
 
