@@ -1,8 +1,8 @@
 steps:
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['build', '-t', 'gcr.io/canada-edj/ejamapi:v4.2024.0', '.']
+    args: ['build', '-t', 'gcr.io/canada-edj/ejamapi:v4.2024.1', '.']
     env:
       - 'DOCKER_BUILDKIT=1'
 
 images:
-  - 'gcr.io/canada-edj/ejamapi:v4.2024.0'
+  - 'gcr.io/canada-edj/ejamapi:v4.2024.1'
