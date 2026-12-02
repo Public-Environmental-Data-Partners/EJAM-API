@@ -60,6 +60,31 @@ html_error <- function(res, status, message) {
   res
 }
 
+# ZIPs are never inferred from FIPS: both can have five digits but identify
+# different places. Normalize both aliases before selecting a location method.
+normalize_zip_input <- function(zip = NULL, zipcode = NULL) {
+  if (!is.null(zip) && !is.null(zipcode)) {
+    stop("Provide only one of zip or zipcode (they are aliases).")
+  }
+  value <- zip %||% zipcode
+  if (is.null(value)) return(NULL)
+  value <- trimws(unlist(strsplit(as.character(unlist(value)), ",", fixed = TRUE)))
+  if (!length(value) || anyNA(value) || any(!grepl("^([0-9]{3,5}|[0-9]{5}-?[0-9]{4})$", value))) {
+    stop("zip/zipcode must contain ZIP codes (for example 10605 or 01001), as a comma-separated string or an array.")
+  }
+  value <- substr(gsub("-", "", value, fixed = TRUE), 1, 5)
+  unique(sprintf("%05d", as.integer(value)))
+}
+
+# Reject conflicting location methods before analysis, rather than silently
+# analyzing a county or point when the caller also supplied ZIP boundaries.
+validate_zip_location <- function(zip, ...) {
+  if (!is.null(zip) && any(vapply(list(...), function(x) !is.null(x), logical(1)))) {
+    stop("zip/zipcode cannot be combined with coordinates, sites, shape, or fips. Use zip/zipcode for ZIPs; fips identifies Census geographies, not ZIP codes.")
+  }
+  zip
+}
+
 # The fipper function processes FIPS inputs, converting area names (e.g., states)
 # to the appropriate FIPS codes for the specified scale (e.g., counties).
 fipper <- function(area, scale = "blockgroup") {
@@ -71,19 +96,56 @@ fipper <- function(area, scale = "blockgroup") {
     }
   )
 
-  # Determine the type of the provided FIPS code.
-  fips_type <- fipstype(fips_area)[1]
+  # Determine the type of each provided FIPS code.
+  fips_types <- fipstype(fips_area)
 
-  if (fips_type == scale) {
+  # No scale (the /data default): do not guess one. Block group FIPS are
+  # analyzed as given, one row each. Any other FIPS needs scale, and gets a
+  # clear message. Before this, scale = NULL reached `if (fips_type == scale)`
+  # and R stopped with "argument is of length zero" (EJAM#764).
+  if (is.null(scale) || length(scale) == 0 || is.na(scale[1]) || !nzchar(trimws(scale[1]))) {
+    if (length(fips_types) > 0 && isTRUE(all(fips_types == "blockgroup"))) {
+      return(fips_area)
+    }
+    stop('scale must be specified unless every FIPS code is a block group FIPS. Use "blockgroup" for one row per block group in the area, "county" for one row per county, or "state", "city" or "tract" for one row per FIPS code of that type.')
+  }
+  scale <- tolower(trimws(as.character(scale[1])))
+
+  # "state", "city" and "tract" return each FIPS code as given, one row each,
+  # so every FIPS code must be of that type. They never split or combine areas.
+  if (scale %in% c("state", "city", "tract")) {
+    if (length(fips_types) > 0 && isTRUE(all(fips_types == scale))) {
+      return(fips_area)
+    }
+    stop(sprintf('scale "%s" returns each FIPS code as given, so every FIPS code must be a %s FIPS. Use "blockgroup" or "county" to split an area into smaller units.', scale, scale))
+  }
+  if (!(scale %in% c("blockgroup", "county"))) {
+    stop('scale must be "blockgroup", "county", "tract", "city", or "state".')
+  }
+
+  # Every FIPS code is already at the requested scale: return them as given.
+  if (length(fips_types) > 0 && isTRUE(all(fips_types == scale))) {
     return(fips_area)
   }
 
-  # Convert the FIPS code to the desired scale.
-  switch(scale,
-         "county" = fips_counties_from_statefips(fips_area),
-         "blockgroup" = fips_bgs_in_fips(fips_area),
-         fips_area # Default to returning the original FIPS if the scale is not recognized.
-  )
+  # Convert every FIPS code to the requested scale. Each code is handled by its
+  # own type, so a mixed list gives the same result in any order.
+  if (scale == "county") {
+    # Only a state can be split into counties. A county stays as it is.
+    if (!isTRUE(all(fips_types %in% c("state", "county")))) {
+      stop('scale "county" needs state or county FIPS codes: it returns each county given, and every county in each state given.')
+    }
+    out <- unlist(lapply(seq_along(fips_area), function(i) {
+      if (fips_types[i] == "county") fips_area[i] else fips_counties_from_statefips(fips_area[i])
+    }), use.names = FALSE)
+  } else {
+    out <- fips_bgs_in_fips(fips_area)
+  }
+  out <- unique(out[!is.na(out)])
+  if (length(out) == 0) {
+    stop(sprintf("No %s was found for the FIPS codes given.", if (scale == "county") "county" else "block group"))
+  }
+  out
 }
 
 # The ejamit_interface function serves as a unified interface for the ejamit function,
@@ -110,6 +172,9 @@ ejamit_interface <- function(area, method, buffer = 0, scale = "blockgroup", end
              error = function(e) stop("Invalid GeoJSON provided.")
            )
            ejamit(shapefile = sf_area, radius = buffer)
+         },
+         "ZIP" = {
+           ejamit(zipcode = area, radius = buffer)
          },
          "FIPS" = {
            # Process the FIPS code using the fipper function.
@@ -268,17 +333,25 @@ report_response <- function(result, method, to_map, sitenum, ext, res, cache_hea
 #* @param lat Latitude of the site
 #* @param lon Longitude of the site
 #* @param shape A GeoJSON string representing the area of interest
-#* @param fips A FIPS code for a specific US Census geography
-#* @param buffer The buffer radius in miles. Default if omitted: 3 for lat/lon points; 0 for fips or shape (analyze inside the boundary itself, no buffer).
+#* @param zip One or more ZIP codes, as a comma-separated string or array. Analyzes Census ZCTA boundaries, not point buffers. Cannot be combined with other location inputs.
+#* @param zipcode Alias for zip; provide only one alias.
+#* @param fips A FIPS code for a specific US Census geography (not a ZIP code)
+#* @param buffer The buffer radius in miles. Default if omitted: 3 for lat/lon points; 0 for zip/zipcode, fips or shape (analyze inside the boundary itself, no buffer).
 #* @param radius Synonym for buffer.
 #* @param sitenumber Which site to report on. Defaults to 1 (single-site). Use 0 (or "overall") for an aggregate MULTISITE report across all sites. When only ONE site is submitted (as in the per-site report links EJAM builds from multisite results), N > 1 is used to label the report header "Site N" -- that site's row in the original analysis -- instead of "Site 1". (The "Site N" label requires an EJAM release whose ejam2report() has the sitenumber_label parameter -- EJAM#470; with an older pinned EJAM the report falls back to the default "Site 1" header.)
 #* @param fileextension "html" or "pdf". Default if omitted: pdf for a single-site report (better page breaks when printing), html for a multisite report (sitenumber=0/overall) -- html is much faster to generate and its interactive map links each site to its own report.
 #* @serializer contentType list(type = "application/octet-stream")
 #* @get /report
-function(lat = NULL, lon = NULL, shape = NULL, fips = NULL, buffer = NULL, radius = NULL, sitenumber=1, fileextension = NULL, res) {
+function(lat = NULL, lon = NULL, shape = NULL, fips = NULL, buffer = NULL, radius = NULL, sitenumber=1, fileextension = NULL, res, zip = NULL, zipcode = NULL) {
   if (!is.null(radius)) {buffer <- radius}  # radius is a synonym (alias) for buffer
+  zip_input <- tryCatch(
+    validate_zip_location(normalize_zip_input(zip, zipcode), lat, lon, shape, fips),
+    error = function(e) e
+  )
+  if (inherits(zip_input, "error")) {return(html_error(res, 400, conditionMessage(zip_input)))}
+
   # Determine the input method and prepare the area.
-  method <- if (!is.null(lat) && !is.null(lon)) "latlon" else if (!is.null(shape)) "SHP" else if (!is.null(fips)) "FIPS" else NULL
+  method <- if (!is.null(zip_input)) "ZIP" else if (!is.null(lat) && !is.null(lon)) "latlon" else if (!is.null(shape)) "SHP" else if (!is.null(fips)) "FIPS" else NULL
 
   # Buffer default depends on the method: points keep the traditional 3-mile
   # ring (a bare point is not an area, so some buffer is required), while FIPS
@@ -308,11 +381,12 @@ function(lat = NULL, lon = NULL, shape = NULL, fips = NULL, buffer = NULL, radiu
     "latlon" = data.frame(lat = latv, lon = lonv),
     "FIPS" = trimws(strsplit(paste(fips, collapse = ","), ",")[[1]]),
     "SHP" = shape,
+    "ZIP" = zip_input,
     NULL
   )
 
   if (is.null(method) || is.null(area)) {
-    return(html_error(res, 400, "You must provide valid coordinates, a shape, or a FIPS code."))
+    return(html_error(res, 400, "You must provide valid coordinates, a shape, a FIPS code, or zip/zipcode."))
   }
 
   # Normalize sitenumber. 0 or "overall" -> aggregate multisite report
@@ -348,6 +422,13 @@ function(lat = NULL, lon = NULL, shape = NULL, fips = NULL, buffer = NULL, radiu
     return(html_error(res, 400, conditionMessage(result)))
   }
 
+  # A missing ZCTA can reduce the site count. Do not let a multi-ZIP
+  # selection fall back to the first remaining ZIP. A one-ZIP request may
+  # still carry its original row number as the report label (per-site links).
+  if (method == "ZIP" && length(area) > 1 && sitenum > NROW(result$results_bysite)) {
+    return(html_error(res, 400, "sitenumber must select one of the matched ZIPs; some ZIPs may have no ZCTA."))
+  }
+
   # Get submitted polygon shape(s) to appear in report map.
   to_map<-NULL # Clear any previous maps
   if (method == "SHP"){
@@ -369,22 +450,30 @@ function(lat = NULL, lon = NULL, shape = NULL, fips = NULL, buffer = NULL, radiu
 #* @tag Reports
 #* @param sites An array of {lat, lon} site objects
 #* @param shape A GeoJSON FeatureCollection string (one or more polygons)
-#* @param fips An array of FIPS codes (each one a separate site)
+#* @param zip One or more ZIP codes, as a comma-separated string or array. Analyzes Census ZCTA boundaries. Cannot be combined with other location inputs.
+#* @param zipcode Alias for zip; provide only one alias.
+#* @param fips An array of FIPS codes (each one a separate site; not ZIP codes)
 #* @param buffer The buffer radius in miles (out from a polygon edge, or around a point)
 #* @param radius Synonym for buffer.
 #* @param sitenumber Which site to report on. Defaults to 0 = aggregate MULTISITE report across all sites. When only ONE site is submitted, N > 1 is used to label the report header "Site N" (that site's row in the original analysis) instead of "Site 1" -- see GET /report, including the note that the label requires an EJAM release with ejam2report(sitenumber_label=) (EJAM#470); older pinned EJAM falls back to "Site 1".
 #* @param fileextension "html" or "pdf". Default if omitted: html for the (default) multisite report, pdf when a single sitenumber is chosen. See GET /report.
 #* @serializer contentType list(type = "application/octet-stream")
 #* @post /report
-function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, sitenumber = 0, fileextension = NULL, res) {
+function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, sitenumber = 0, fileextension = NULL, res, zip = NULL, zipcode = NULL) {
   if (!is.null(radius)) {buffer <- radius}  # radius is a synonym (alias) for buffer
+  zip_input <- tryCatch(
+    validate_zip_location(normalize_zip_input(zip, zipcode), sites, shape, fips),
+    error = function(e) e
+  )
+  if (inherits(zip_input, "error")) {return(html_error(res, 400, conditionMessage(zip_input)))}
+
   # One method per analysis; require exactly one input so an ambiguous request
   # (e.g. both sites and fips) fails cleanly instead of silently picking one.
-  if (sum(!is.null(sites), !is.null(shape), !is.null(fips)) != 1) {
-    return(html_error(res, 400, "Provide exactly one of sites, shape, or fips."))
+  if (sum(!is.null(sites), !is.null(shape), !is.null(fips), !is.null(zip_input)) != 1) {
+    return(html_error(res, 400, "Provide exactly one of sites, shape, fips, or zip/zipcode."))
   }
-  method <- if (!is.null(sites)) "latlon" else if (!is.null(shape)) "SHP" else "FIPS"
-  area <- sites %||% shape %||% fips
+  method <- if (!is.null(zip_input)) "ZIP" else if (!is.null(sites)) "latlon" else if (!is.null(shape)) "SHP" else "FIPS"
+  area <- zip_input %||% sites %||% shape %||% fips
 
   # 0 or "overall" -> aggregate multisite report; otherwise the chosen single site N.
   # Invalid values are a 400, same as GET /report -- see normalize_sitenumber().
@@ -409,6 +498,13 @@ function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, sit
     return(html_error(res, 400, conditionMessage(result)))
   }
 
+  # A missing ZCTA can reduce the site count. Do not let a multi-ZIP
+  # selection fall back to the first remaining ZIP. A one-ZIP request may
+  # still carry its original row number as the report label (per-site links).
+  if (method == "ZIP" && length(area) > 1 && sitenum > NROW(result$results_bysite)) {
+    return(html_error(res, 400, "sitenumber must select one of the matched ZIPs; some ZIPs may have no ZCTA."))
+  }
+
   # Submitted polygon(s) to appear in the report map.
   to_map <- NULL
   if (method == "SHP") {
@@ -426,21 +522,29 @@ function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, sit
 #* @tag Data
 #* @param sites A data frame of site coordinates (lat/lon)
 #* @param shape A GeoJSON string representing the area of interest
-#* @param fips A FIPS code for a specific US Census geography
+#* @param zip One or more ZIP codes, as a comma-separated string or array. Analyzes Census ZCTA boundaries, not point buffers. Cannot be combined with other location inputs.
+#* @param zipcode Alias for zip; provide only one alias.
+#* @param fips A FIPS code for a specific US Census geography (not a ZIP code)
 #* @param buffer The buffer radius in miles
 #* @param radius Synonym for buffer.
 #* @param geometries A boolean to indicate whether to include geometries in the output
-#* @param scale The Census geography at which to return results (blockgroup or county)
+#* @param scale Used only with fips. Required unless every FIPS code is a block group FIPS (those return one row each); otherwise leaving it out is a 400 error. "blockgroup" returns one row per block group in the area (can be very many rows). "county" returns one row per county in a state FIPS, or one row for a county FIPS. With "blockgroup" or "county", a list may mix FIPS types, and the order does not matter. "state", "city" (a Census place) and "tract" return one row for each FIPS code as given, and every FIPS code must be of that type.
 #* @post /data
-function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, geometries = FALSE, scale = NULL, res) {
+function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, geometries = FALSE, scale = NULL, res, zip = NULL, zipcode = NULL) {
   if (!is.null(radius)) {buffer <- radius}  # radius is a synonym (alias) for buffer
+  zip_input <- tryCatch(
+    validate_zip_location(normalize_zip_input(zip, zipcode), sites, shape, fips),
+    error = function(e) e
+  )
+  if (inherits(zip_input, "error")) {res$status <- 400; return(handle_error(conditionMessage(zip_input)))}
+
   # Determine the input method.
-  method <- if (!is.null(sites)) "latlon" else if (!is.null(shape)) "SHP" else if (!is.null(fips)) "FIPS" else NULL
-  area <- sites %||% shape %||% fips
+  method <- if (!is.null(zip_input)) "ZIP" else if (!is.null(sites)) "latlon" else if (!is.null(shape)) "SHP" else if (!is.null(fips)) "FIPS" else NULL
+  area <- zip_input %||% sites %||% shape %||% fips
 
   if (is.null(method) || is.null(area)) {
     res$status <- 400
-    return(handle_error("You must provide valid points, a shape, or a FIPS code."))
+    return(handle_error("You must provide valid points, a shape, a FIPS code, or zip/zipcode."))
   }
 
   # Perform the EJAM analysis.
@@ -457,11 +561,17 @@ function(sites = NULL, shape = NULL, fips = NULL, buffer = 0, radius = NULL, geo
     return(result)
   }
 
+  # Preserve actual normalized ZIP identities, including when requested ZIPs
+  # without ZCTAs were dropped. Wrappers can reconstruct ZIP report metadata
+  # from these codes rather than guessing row identity from the request.
+  if (method == "ZIP") result$results_bysite$zipcode <- result$zipcode
+
   # Prepare the final JSON output.
   if (geometries) {
     output_shape <- switch(method,
                            "latlon" = sf::st_as_sf(sites, coords = c("lon", "lat"), crs = 4326),
                            "SHP" = geojson_sf(shape),
+                           "ZIP" = shapes_from_zip(result$zipcode),
                            "FIPS" = shapes_from_fips(fips)
     )
     # Combine the analysis results with the geographic shapes.
@@ -627,6 +737,15 @@ function(token, res) {
 }
 # ~ ####
 # / Docs GET ####
+
+#* Wake the API. Answers at once and does no work. Apps (the EJAM app on Start, EJSCREEN when a Reports tool is picked) call it so a stopped API starts before a report is requested. On a new container the answer comes after the start-up warm-up.
+#* @tag Docs
+#* @serializer unboxedJSON
+#* @get /warmup
+function(res) {
+  res$setHeader("Cache-Control", "no-store")
+  list(status = "ok")
+}
 
 #* Redirect the API root to the interactive documentation page, so visiting the base URL (no endpoint or parameters) shows the Swagger UI.
 #* @tag Docs
