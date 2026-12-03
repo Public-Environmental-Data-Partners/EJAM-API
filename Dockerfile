@@ -46,8 +46,13 @@ RUN echo '#!/bin/bash\nexec /usr/bin/google-chrome-stable --no-sandbox --disable
     echo 'CHROMOTE_HOST=127.0.0.1' >> /etc/R/Renviron.site
 
 # EJAM version: this ARG is the ONE place that sets which tagged EJAM release is installed.
+# On this branch it is the archive tag. That tag is the same v3.2022.3 code and data, but
+# its built-in links (EJScreen, the EJAM app, the docs) point to the "-archive" addresses,
+# which is where v3.2022.3 lives once v4 takes over the regular addresses. A build that
+# still serves the regular addresses should pass the plain tag instead:
+#   docker build --build-arg EJAM_VERSION=v3.2022.3 .
 
-ARG EJAM_VERSION=v3.2022.3
+ARG EJAM_VERSION=v3.2022.3-archive
 
 # That ARG can be overriden at build time without editing this file, e.g.:
 
