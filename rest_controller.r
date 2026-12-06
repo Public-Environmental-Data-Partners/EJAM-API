@@ -15,7 +15,7 @@ source("query_pagination.R", local = TRUE)
 #* EJScreen's Multisite Tool is called EJAM (Environmental Justice Analysis Multisite).
 #* For information about EJScreen, see <https://public-environmental-data-partners.github.io/EJAM/articles/ejscreen.html>.
 #* For technical documentation on EJAM (software powering the API) see
-#* <https://ejanalysis.org/ejamdocs>.
+#* <https://ejamdocs.ejanalysis.com>.
 #* For information on the API itself, see
 #* <https://github.com/Public-Environmental-Data-Partners/EJAM-API#ejam-api>
 ############################# #
