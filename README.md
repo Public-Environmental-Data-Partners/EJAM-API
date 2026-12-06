@@ -1,9 +1,9 @@
  [![Code of Conduct](https://img.shields.io/badge/%E2%9D%A4-code%20of%20conduct-blue.svg?style=flat)](https://github.com/edgi-govdata-archiving/overview/blob/main/CONDUCT.md)
 
 # EJAM-API
-In February 2025, USEPA removed its EJSCREEN website from public access, including an API for querying EJSCREEN indices/indicators and Census data. One of the main features of the API was geographically-based inquiries. It could be used to, for instance, return EJSCREEN and Census metrics weighted based on the Census Blocks within a 3 mile buffer around a selected point. The API facilitated the creation of [community reports](https://github.com/Public-Environmental-Data-Partners/EJAM/blob/main/inst/report/community_report/v2.3_sample_circular_EJScreen_Community_Report.pdf) based on those kinds of queries.
+In February 2025, USEPA removed its EJScreen website from public access, including an API for querying EJScreen indices/indicators and Census data. One of the main features of the API was geographically-based inquiries. It could be used to, for instance, return EJScreen and Census metrics weighted based on the Census Blocks within a 3 mile buffer around a selected point. The API facilitated the creation of [community reports](https://github.com/Public-Environmental-Data-Partners/EJAM/blob/main/inst/report/community_report/v2.3_sample_circular_EJScreen_Community_Report.pdf) based on those kinds of queries.
 
-Recreating that API would require extensive reverse engineering of the ArcGIS map server(s) that hosted the API functionality. Instead, our approach is to draw on [EJAM](https://github.com/Public-Environmental-Data-Partners/EJAM), the non-EPA version of an open-source R package that provides EJSCREEN's "multisite" reporting feature. EJAM was designed to produce EJSCREEN-style community reports, including single-site reports and multisite reports (summaries over multiple locations). The EJAM package itself does not currently bundle the exact API that is hosted; this repo contains files necessary to create a Docker image of EJAM and its dependencies, as well as an API model.
+Recreating that API would require extensive reverse engineering of the ArcGIS map server(s) that hosted the API functionality. Instead, our approach is to draw on [EJAM](https://github.com/Public-Environmental-Data-Partners/EJAM), the non-EPA version of an open-source R package that provides EJScreen's "multisite" reporting feature. EJAM was designed to produce EJScreen-style community reports, including single-site reports and multisite reports (summaries over multiple locations). The EJAM package itself does not currently bundle the exact API that is hosted; this repo contains files necessary to create a Docker image of EJAM and its dependencies, as well as an API model.
 
 # Model
 [The API](https://api.ejanalysis.com) exposes `report` and `data` endpoints, plus a token-based `handoff` for launching the [EJAM app](https://ejamapp.ejanalysis.com) pre-loaded with sites already specified as parameters.
@@ -145,7 +145,7 @@ df
 
 ## Query
 `query` accepts POST requests with the following parameters:
-- `attribute` - an EJSCREEN attribute in EJAM syntax, such as `pctlowinc` or `pctunemployed`
+- `attribute` - an EJScreen attribute in EJAM syntax, such as `pctlowinc` or `pctunemployed`
 - `value` - a decimal cutoff from 0 to 1; numeric-like strings are coerced and invalid values are rejected
 - `page` - a positive whole-number page to return. Default = 1
 - `limit` - rows per page. Default = 100; maximum = 500
